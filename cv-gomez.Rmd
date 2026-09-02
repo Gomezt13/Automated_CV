@@ -1,0 +1,466 @@
+---
+name: Euler
+surname: Gomez Torres
+profilepic: "docs/info/profile.jpg"
+position: "Professor"
+#pronouns: she/her
+address: "Chachapoyas, Perú"
+phone: +51 995 843 283
+#www: mariecurie.com
+email: "eulergomez6@gmail.com"
+#twitter: mariecurie
+github: Gomezt13
+linkedin: egomeztorres
+date: "`r format(Sys.time(), '%B %Y')`"
+output:
+  vitae::awesomecv:
+    page_total: true
+    latex_engine: lualatex
+header-includes:
+  - \usepackage{pdfpages}
+---
+
+
+```{r setup, , include=FALSE, message=FALSE, warning=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  message = FALSE,
+  warning = FALSE
+)
+library(vitae)
+library(kableExtra)
+library(googlesheets4)
+library(tibble)
+library(dplyr)
+library(lubridate)
+library(tidyr)
+library(knitr)
+
+params <- list(info = T
+               , docs = T
+               , lg = "sp"
+               )
+
+url <- "https://docs.google.com/spreadsheets/d/1i1X1-egzCk9qa9KAgUm9uUAha1rkPIKz1N6GczZIE58/edit?usp=sharing"
+
+# browseURL(url)
+
+gs <- url %>% 
+  as_sheets_id()
+```
+
+```{r, echo=FALSE}
+
+info <- gs %>% 
+  range_read("info") %>% 
+  filter(lg %in% c("bt", params$lg)) %>% 
+  select(!lg) %>% 
+  deframe()
+
+education <- gs %>% 
+  range_read("education") %>% 
+  filter(lg %in% c("bt", params$lg)) %>% 
+  select(!lg) %>% 
+  mutate(across(c(END), ~ replace_na(., as.character(Sys.Date())))) %>% 
+  mutate(across(c(START, END), ~ as.Date(.))) %>% 
+  mutate(time = as.period(interval(START, END))) %>% 
+  mutate(DATES = case_when(
+    !is.na(time) ~ paste0(START, " - ", END, " ("
+                          , paste0(time$year, "a ", time$month, "m ", time$day, "d"), ")")
+    , TRUE ~ as.character(END)
+  ))
+
+teaching <- gs %>% 
+  range_read("teaching") %>% 
+  mutate(across(c(END), ~ replace_na(., as.character(Sys.Date())))) %>% 
+  mutate(across(c(START, END), ~ as.Date(.))) %>% 
+  mutate(time = as.period(interval(START, END))) %>% 
+  mutate(DATES = case_when(
+    !is.na(time) ~ paste0(START, " al ", END, " ("
+                          , paste0(time$year, "a ", time$month, "m ", time$day, "d"), ")")
+    , TRUE ~ as.character(END)
+  )) 
+
+jobs <- gs %>% 
+  range_read("jobs") %>% 
+  filter(lg %in% c("bt", params$lg)) %>% 
+  select(!lg) %>% 
+  mutate(across(c(END), ~ replace_na(., as.character(Sys.Date())))) %>% 
+  mutate(across(c(START, END), ~ as.Date(.))) %>% 
+  mutate(time = as.period(interval(START, END))) %>% 
+  mutate(DATES = case_when(
+    !is.na(time) ~ paste0(START, " al ", END, " ("
+                          , paste0(time$year, "a ", time$month, "m ", time$day, "d"), ")")
+    , TRUE ~ as.character(END)
+  )) 
+
+training <- gs %>% 
+  range_read("training") %>% 
+  mutate(across(c(END), ~ replace_na(., as.character(Sys.Date())))) %>% 
+  mutate(across(c(START, END), ~ as.Date(.))) %>% 
+  mutate(time = as.period(interval(START, END))) %>% 
+  unite("dates", c(START, END), sep = " al ", remove = F) %>% 
+  mutate(tiempo = paste0(time$year, "a ", time$month, "m ", time$day, "d")) %>% 
+  mutate(DATES = paste0(dates, " (", tiempo, ")")) %>% 
+  mutate(HORAS = paste(HORAS, "horas"))
+
+
+
+projects <- gs %>% 
+  range_read("projects") %>% 
+  filter(lg %in% c("bt", params$lg)) %>% 
+  mutate(across(c(END), ~ replace_na(., as.character(Sys.Date())))) %>% 
+  mutate(across(c(START, END), ~ as.Date(.))) %>% 
+  mutate(time = as.period(interval(START, END))) %>% 
+  mutate(DATES = case_when(
+    !is.na(time) ~ paste0(START, " al ", END, " ("
+                          , paste0(time$year, "a ", time$month, "m ", time$day, "d"), ")")
+    , TRUE ~ as.character(END)
+  )) 
+
+honors <- gs %>% 
+  range_read("honors") %>% 
+  filter(lg %in% c("bt", params$lg)) %>% 
+  select(!lg) %>% 
+  mutate(across(c(END), ~ replace_na(., as.character(Sys.Date())))) %>% 
+  mutate(across(c(START, END), ~ as.Date(.))) %>% 
+  mutate(time = as.period(interval(START, END))) %>% 
+  mutate(DATES = case_when(
+    !is.na(time) ~ paste0(START, " al ", END, " ("
+                          , paste0(time$year, "a ", time$month, "m ", time$day, "d"), ")")
+    , TRUE ~ as.character(END)
+  ))
+
+extension <- gs %>% 
+  range_read("extension")
+
+skills <- gs %>% 
+  range_read("skills") 
+
+software <- gs %>% 
+  range_read("skills") %>% 
+  filter(grepl("^11$", SORT)) %>% 
+  select(SKILL, DESCRIPTION)
+
+skills_wide <- software %>% 
+    pivot_wider(names_from = SKILL, values_from = DESCRIPTION)
+
+n_columns <- ncol(skills_wide)
+
+references <- gs %>% 
+  range_read("references") %>% 
+  mutate(
+    across(everything(), ~ na_if(., ""))  # convierte celdas vacías en NA
+  ) %>% 
+  arrange(ENTIDAD, NOMBRE)  # opcional: ordena alfabéticamente
+
+```
+
+# Perfil profesional
+
+`r info$PROFILE_CV`
+
+##  Intereses de investigación
+
+\begin{center}
+\textbf{|>} `r info$INTEREST` \textbf{<|}
+\end{center}
+
+# Formación universitaria
+
+
+```{r}
+education %>% 
+  filter(grepl("1.1", SORT)) %>% 
+  arrange(desc(END)) %>% 
+  detailed_entries(with = INSTITUTION
+                   , what = DEGREE
+                   , where = LOCATION 
+                   , when = DATES
+                   # , why = DESCRIPTION
+                   )
+```
+
+# Experiencia Profesional
+
+```{r}
+jobs %>% 
+  filter(grepl("3", SORT)) %>% 
+  arrange(SORT) %>% 
+  arrange(desc(DATES)) %>% 
+    detailed_entries(what = INSTITUTION
+                   , when = DATES
+                   , with = POSITION 
+                   , where = LOCATION
+                   , why = DESCRIPTION
+                   )
+```
+
+
+# Actualizaciones y Capacitaciones
+
+```{r}
+training %>%
+  filter(grepl("2.3", SORT)) %>%
+  arrange(desc(DATES)) %>%
+    detailed_entries(what = INSTITUTION
+                   , when = DATES
+                   , with = DESCRIPTION
+                   , where = HORAS
+                   # , why = DESCRIPTION
+                   )
+```
+
+# Proyectos
+
+```{r}
+projects %>%
+  filter(grepl("10", SORT)) %>%
+  arrange(desc(DATES)) %>%
+    detailed_entries(what = PROJECT
+                   , when = DATES
+                   , with = FUNDER
+                   # , where = LOCATION
+                   , why = DESCRIPTION
+                   )
+```
+
+
+
+# Reconocimientos
+
+```{r}
+honors %>% 
+  filter(grepl("5", SORT)) %>% 
+  arrange(desc(DATES)) %>%
+  detailed_entries(what = INSTITUTION
+                   , when = DATES 
+                   , with = TYPE 
+                   , where = LOCATION
+                   , why = DESCRIPTION
+                   )
+```
+
+# Habilidades tecnicas
+
+```{r, results='asis'}
+
+skills %>%
+  filter(grepl("^12$", SORT)) %>% 
+  select(SKILL, DESCRIPTION) %>% 
+  kable(format = "latex", 
+        align = "rl", 
+        booktabs = TRUE, 
+        col.names = NULL) %>%
+  kable_styling(full_width = FALSE, position = "left") %>%
+  column_spec(1, width = "10em", bold = TRUE) %>%
+  sub("\\\\toprule", "", .) %>%
+  sub("\\\\midrule", "", .) %>% 
+  sub("\\\\bottomrule", "", .) %>%
+  cat()
+
+```
+
+
+# Participación en eventos científicos y académicos
+
+
+## Asistente
+
+```{r}
+extension %>%
+  filter(grepl("9.2", SORT)) %>%
+  arrange(SORT) %>%
+  arrange(desc(DATES)) %>%
+    detailed_entries(what = INSTITUTION
+                   , when = DATES
+                   , with = DESCRIPTION
+                   , where = LOCATION
+                   , why = TYPE
+                   )
+```
+
+
+
+# Conocimiento de idiomas
+
+```{r}
+training %>%
+  filter(grepl("8", SORT)) %>%
+  arrange(END) %>%
+  arrange(desc(DATES)) %>%
+    detailed_entries(what = INSTITUTION
+                   , when = DATES
+                   , with = DESCRIPTION
+                   , where = HORAS
+                   # , why = DESCRIPTION
+                   )
+```
+
+# Manejo de software
+
+```{r, results='asis'}
+skills_table <- skills_wide %>% 
+  kable(format = "latex",
+        booktabs = TRUE,
+        align = rep("c", n_columns),
+        linesep = "") %>% 
+  kable_styling(full_width = FALSE,
+                font_size = 9,
+                latex_options = "hold_position") %>% 
+  row_spec(0, bold = TRUE, color = "#404040") %>%
+  row_spec(1, color = "#5D5D5D") %>% 
+  column_spec(1:n_columns, width = "3.75cm")
+
+# Eliminar reglas horizontales manualmente
+skills_table <- gsub("\\\\toprule", "", skills_table)
+skills_table <- gsub("\\\\midrule", "", skills_table)
+skills_table <- gsub("\\\\bottomrule", "", skills_table)
+
+cat(skills_table)
+```
+
+
+# Referencias
+
+```{r}
+references %>%
+  detailed_entries(
+    what  = ENTIDAD,
+    when  = CARGO,
+    with  = NOMBRE,
+    where = LOCATION,
+    why   = CONTACTO
+  )
+```
+
+```{r, eval=!params$docs}
+knitr::knit_exit()
+```
+
+<!-- info -->
+
+```{r results='asis', eval= params$info}
+library(pdftools)
+
+print_docs <- function(pattern,
+                       first_page_only = FALSE,
+                       max_pages = NULL,
+                       order_desc = TRUE,
+                       rotate_left = FALSE) {
+  
+  docs <- files %>%
+    keep(~ str_detect(.x, pattern))
+  
+  if (length(docs) == 0) return(invisible(NULL))
+  
+  df <- tibble(path = docs) %>%
+    arrange(if (order_desc) desc(path) else path)
+  
+  chunks <- purrr::map_chr(df$path, function(p) {
+    
+    total_pages <- pdf_info(p)$pages
+    
+    pages_to_use <- if (first_page_only) {
+      "1"
+    } else if (!is.null(max_pages)) {
+      paste0("1-", min(max_pages, total_pages))
+    } else {
+      "-"
+    }
+    
+    rotation <- if (rotate_left) ", angle=90" else ""
+    
+    paste0(
+      "\\includepdf[pagecommand={}, fitpaper=true",
+      rotation,
+      ", pages={",
+      pages_to_use,
+      "}]{",
+      p,
+      "}"
+    )
+  })
+  
+  cat(chunks, sep = "\n")
+}
+```
+
+<!-- documents -->
+
+\setcounter{section}{0} 
+\newpage
+
+```{r}
+library(tidyverse)
+files <- list.files(path = "."
+                    , full.names = T
+                    , recursive = T
+                    , pattern = ".pdf"
+                    ) %>% 
+  purrr::discard(str_detect(., "services"))
+```
+
+\begin{center}
+    \vspace*{\fill}
+    \section{Grados Académicos y Título Profesional}
+    \vspace*{\fill}
+\end{center}
+\newpage
+
+\begin{center}
+    \vspace*{\fill}
+    \subsection{Título Profesional}
+    \vspace*{\fill}
+\end{center}
+\newpage
+
+```{r results='asis'}
+print_docs("_1.1")
+```
+
+\begin{center}
+    \vspace*{\fill}
+    \section{Actualizaciones y Capacitaciones}
+    \vspace*{\fill}
+\end{center}
+\newpage
+
+```{r results='asis'}
+print_docs("_2.3", rotate_left = TRUE)
+```
+
+\begin{center}
+    \vspace*{\fill}
+    \section{Reconocimientos}
+    \vspace*{\fill}
+\end{center}
+\newpage
+
+```{r results='asis'}
+print_docs("_5.1", rotate_left = TRUE)
+```
+
+
+\begin{center}
+    \vspace*{\fill}
+    \section{Participación en eventos científicos y académicos}
+    \vspace*{\fill}
+\end{center}
+\newpage
+
+```{r results='asis'}
+print_docs("_9.2", rotate_left = TRUE)
+```
+
+\begin{center}
+    \vspace*{\fill}
+    \section{Conocimiento de idiomas}
+    \vspace*{\fill}
+\end{center}
+\newpage
+
+```{r results='asis'}
+print_docs("_8.0", rotate_left = TRUE)
+```
+

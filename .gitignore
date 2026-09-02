@@ -1,0 +1,23 @@
+# Archivos generados
+*.pdf
+*.log
+
+# Carpeta de salida
+docs/
+
+# Archivos auxiliares de LaTeX
+*.aux
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+
+# Archivos temporales de R Markdown
+.Rhistory
+.RData
+.Rproj.user/
+.Ruserdata
