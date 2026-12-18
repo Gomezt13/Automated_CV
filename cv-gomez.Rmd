@@ -1,8 +1,8 @@
 ---
 name: Euler
 surname: Gomez Torres
-profilepic: "docs/info/profile.jpg"
-position: "Professor"
+profilepic: "docs/info/profile.png"
+position: "Bachiller"
 #pronouns: she/her
 address: "Chachapoyas, Perú"
 phone: +51 995 843 283
@@ -14,10 +14,24 @@ linkedin: egomeztorres
 date: "`r format(Sys.time(), '%B %Y')`"
 output:
   vitae::awesomecv:
-    page_total: true
-    latex_engine: lualatex
+    page_total: false
+    show_footer: true
+    latex_engine: xelatex
+    # Sin `latex_macros` para que pandoc no expanda \fitdoc (ver header-includes):
+    # el ajuste de tamaño de los certificados se resuelve en LaTeX.
+    pandoc_args: ["--from", "markdown-latex_macros+autolink_bare_uris+tex_math_single_backslash"]
 header-includes:
+  - \usepackage{setspace}
+  - \setstretch{1.25}
+  - \usepackage[dvipsnames]{xcolor}
+  - \usepackage[none]{hyphenat}
   - \usepackage{pdfpages}
+  - \usepackage{eso-pic}
+  - \usepackage{calc}
+  - '\makeatletter\newsavebox{\cvdocbox}\newcommand{\fitdoc}[3]{\sbox{\cvdocbox}{\includegraphics[page=#1,angle=#3]{#2}}\setlength{\@tempdima}{\p@ * \ratio{\paperwidth}{\wd\cvdocbox}}\setlength{\@tempdimb}{\p@ * \ratio{\paperheight}{\ht\cvdocbox+\dp\cvdocbox}}\ifdim\@tempdima<\@tempdimb \edef\cvdocscale{\strip@pt\@tempdima}\else \edef\cvdocscale{\strip@pt\@tempdimb}\fi \AddToShipoutPictureBG*{\AtPageCenter{\makebox(0,0){\includegraphics[page=#1,scale=\cvdocscale,angle=#3]{#2}}}}}\makeatother'
+  - \usepackage{datetime}
+  - \usepackage{fancyhdr}
+  - \usepackage{lastpage}
 ---
 
 
@@ -81,18 +95,26 @@ teaching <- gs %>%
     , TRUE ~ as.character(END)
   )) 
 
-jobs <- gs %>% 
-  range_read("jobs") %>% 
-  filter(lg %in% c("bt", params$lg)) %>% 
-  select(!lg) %>% 
-  mutate(across(c(END), ~ replace_na(., as.character(Sys.Date())))) %>% 
-  mutate(across(c(START, END), ~ as.Date(.))) %>% 
-  mutate(time = as.period(interval(START, END))) %>% 
-  mutate(DATES = case_when(
-    !is.na(time) ~ paste0(START, " al ", END, " ("
-                          , paste0(time$year, "a ", time$month, "m ", time$day, "d"), ")")
-    , TRUE ~ as.character(END)
-  )) 
+jobs <- gs %>%
+  range_read("jobs") %>%
+  filter(lg %in% c("bt", params$lg)) %>%
+  select(!lg) %>%
+  mutate(across(c(END), ~ replace_na(., as.character(Sys.Date())))) %>%
+  mutate(across(c(START, END), ~ as.Date(.))) %>%
+  separate_rows(DESCRIPTION, sep = "§") %>%
+  mutate(
+    DESCRIPTION = trimws(DESCRIPTION)
+  ) %>%
+  mutate(time = as.period(interval(START, END))) %>%
+  mutate(
+    DATES = case_when(
+      !is.na(time) ~ paste0(
+        START, " al ", END, " (",
+        time$year, "a ", time$month, "m ", time$day, "d)"
+      ),
+      TRUE ~ as.character(END)
+    )
+  )
 
 training <- gs %>% 
   range_read("training") %>% 
@@ -343,11 +365,29 @@ knitr::knit_exit()
 ```{r results='asis', eval= params$info}
 library(pdftools)
 
+# Orientación de los documentos escaneados (en grados).
+# Muchos certificados traen el contenido girado 90°, por eso se enderezan
+# con -90°. Se aplica la primera regla que coincida con el nombre del
+# archivo; si ninguna coincide, se deja tal cual (0°).
+doc_rotations <- tribble(
+  ~pattern,          ~angle,
+  "2025_2\\.3",      -90,   # Actualizaciones y capacitaciones
+  "2025_5\\.1",      -90,   # Reconocimientos
+  "9\\.2",           -90,   # Participación en eventos
+  "Ingles_basico",   -90,   # Conocimiento de idiomas
+  "CERTIFICADO 152",   0    # Conocimiento de idiomas (ya está derecho)
+)
+
+resolve_rotation <- function(path) {
+  hit <- which(str_detect(basename(path), doc_rotations$pattern))
+  if (length(hit) == 0) 0 else doc_rotations$angle[hit[1]]
+}
+
 print_docs <- function(pattern,
                        first_page_only = FALSE,
                        max_pages = NULL,
                        order_desc = TRUE,
-                       rotate_left = FALSE) {
+                       rotation = NULL) {
   
   docs <- files %>%
     keep(~ str_detect(.x, pattern))
@@ -357,30 +397,36 @@ print_docs <- function(pattern,
   df <- tibble(path = docs) %>%
     arrange(if (order_desc) desc(path) else path)
   
-  chunks <- purrr::map_chr(df$path, function(p) {
+  chunks <- purrr::map(df$path, function(p) {
     
-    total_pages <- pdf_info(p)$pages
+    pdf_meta <- tryCatch(pdf_info(p), error = function(e) NULL)
     
-    pages_to_use <- if (first_page_only) {
-      "1"
-    } else if (!is.null(max_pages)) {
-      paste0("1-", min(max_pages, total_pages))
-    } else {
-      "-"
+    # xdvipdfmx aborta la compilación entera ("Image inclusion failed")
+    # cuando el PDF está cifrado o bloqueado, así que lo omitimos con aviso.
+    if (is.null(pdf_meta) || isTRUE(pdf_meta$locked) || isTRUE(pdf_meta$encrypted)) {
+      warning("PDF cifrado, bloqueado o ilegible; se omite del CV: ", p,
+              "\n  Descífralo (p. ej. `qpdf --decrypt --replace-input archivo.pdf`) y vuelve a renderizar.",
+              call. = FALSE)
+      return(NULL)
     }
     
-    rotation <- if (rotate_left) ", angle=90" else ""
+    pages <- seq_len(pdf_meta$pages)
+    if (first_page_only) {
+      pages <- pages[1]
+    } else if (!is.null(max_pages)) {
+      pages <- pages[seq_len(min(max_pages, length(pages)))]
+    }
     
-    paste0(
-      "\\includepdf[pagecommand={}, fitpaper=true",
-      rotation,
-      ", pages={",
-      pages_to_use,
-      "}]{",
-      p,
-      "}"
-    )
+    angle <- if (is.null(rotation)) resolve_rotation(p) else rotation
+    
+    # \fitdoc mide cada página y la escala/centra en el tamaño del CV,
+    # sin importar el tamaño original del escaneo (ver header-includes).
+    purrr::map_chr(pages, function(i) {
+      paste0("\\null\n\\fitdoc{", i, "}{", p, "}{", angle, "}\n\\newpage")
+    })
   })
+  
+  chunks <- unlist(chunks, use.names = FALSE)
   
   cat(chunks, sep = "\n")
 }
@@ -393,10 +439,11 @@ print_docs <- function(pattern,
 
 ```{r}
 library(tidyverse)
-files <- list.files(path = "."
+files <- list.files(path = "docs"
                     , full.names = T
                     , recursive = T
-                    , pattern = ".pdf"
+                    , pattern = "\\.pdf$"
+                    , ignore.case = T
                     ) %>% 
   purrr::discard(str_detect(., "services"))
 ```
@@ -427,7 +474,7 @@ print_docs("_1.1")
 \newpage
 
 ```{r results='asis'}
-print_docs("_2.3", rotate_left = TRUE)
+print_docs("_2.3")
 ```
 
 \begin{center}
@@ -438,7 +485,7 @@ print_docs("_2.3", rotate_left = TRUE)
 \newpage
 
 ```{r results='asis'}
-print_docs("_5.1", rotate_left = TRUE)
+print_docs("_5.1")
 ```
 
 
@@ -450,7 +497,7 @@ print_docs("_5.1", rotate_left = TRUE)
 \newpage
 
 ```{r results='asis'}
-print_docs("_9.2", rotate_left = TRUE)
+print_docs("_9.2")
 ```
 
 \begin{center}
@@ -461,6 +508,6 @@ print_docs("_9.2", rotate_left = TRUE)
 \newpage
 
 ```{r results='asis'}
-print_docs("_8.0", rotate_left = TRUE)
+print_docs("_8.0")
 ```
 
